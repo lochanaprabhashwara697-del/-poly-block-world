@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D BlockCraft World — Minecraft Feel & Solid Vehicles</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0f172a; font-family: system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+    #scene { display: block; width: 100vw; height: 100vh; }
+
+    #hud {
+      position: fixed; top: 8px; left: 8px; z-index: 10;
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+      padding: 7px 11px; border-radius: 12px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.3); line-height: 1.4;
+      backdrop-filter: blur(6px);
+    }
+    .gold { color: #facc15; }
+    .mint { color: #4ade80; }
+    .sky { color: #38bdf8; }
+    .rose { color: #fb7185; }
+
+    #top-bar {
+      position: fixed; top: 8px; right: 8px; z-index: 12;
+      display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end;
+      max-width: calc(100vw - 265px);
+    }
+    .tbtn {
+      background: rgba(15, 23, 42, 0.9); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 9px;
+      padding: 6px 8px; font-size: 10.5px; font-weight: 800; cursor: pointer;
+    }
+    .tbtn:active { transform: scale(0.95); }
+
+    #speed-box {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 11; background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 2px solid rgba(56, 189, 248, 0.45); border-radius: 999px;
+      padding: 5px 15px; font-size: 13px; font-weight: 900;
+      display: flex; align-items: center; gap: 6px;
+    }
+    #speed-num { font-size: 17px; color: #38bdf8; }
+
+    #joy {
+      position: fixed; bottom: 14px; left: 14px; width: 90px; height: 90px;
+      border-radius: 50%; background: rgba(248, 250, 252, 0.12);
+      border: 2px solid rgba(248, 250, 252, 0.32); z-index: 12;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #knob {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: #e2e8f0; box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+    }
+
+    #actions {
+      position: fixed; bottom: 14px; right: 14px; z-index: 12;
+      display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 270px;
+    }
+    .abtn {
+      padding: 7px 8.5px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25);
+      color: #fff; font-weight: 800; font-size: 10px; cursor: pointer;
+    }
+    .abtn:active { transform: scale(0.94); }
+
+    #toast {
+      position: fixed; top: 54px; left: 50%; transform: translateX(-50%);
+      background: #4ade80; color: #052e16; font-weight: 900; font-size: 12px;
+      padding: 6px 14px; border-radius: 999px; display: none; z-index: 20;
+      white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="hud">
+    <div>❤️ HP: <span class="rose" id="hp">100</span> | 🧱 Blocks: <span class="gold" id="inv-blocks">10</span> | 💵 <span class="gold" id="cash">$0</span></div>
+    <div>📦 Block: <span class="sky" id="sel-block">Oak Wood</span> | 🐾 Tamed: <span class="mint" id="tamed-count">0</span> | 🎯 <span class="mint" id="dist">0m</span></div>
+    <div style="font-size:10px;color:#94a3b8;">Joy: Fwd/Back • Drag: Turn L/R • B: Break • P: Place • C: Type • F: Attack • T: Tame • E: Enter/Exit</div>
+  </div>
+
+  <div id="top-bar">
+    <button class="tbtn" id="b-full">⛶ Full</button>
+    <button class="tbtn" id="b-car">🚗 Car</button>
+    <button class="tbtn" id="b-bike">🏍️ Bike</button>
+    <button class="tbtn" id="b-paint">🎨 Paint</button>
+    <button class="tbtn" id="b-sky">🌓 Sky</button>
+    <button class="tbtn" id="b-reset">🔄 Reset</button>
+  </div>
+
+  <div id="speed-box">
+    <span id="speed-num">0</span>
+    <span style="font-size:10px;color:#94a3b8;">KM/H</span>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="joy"><div id="knob"></div></div>
+
+  <div id="actions">
+    <button class="abtn" style="background:#b45309;" id="a-break">⛏️ Break</button>
+    <button class="abtn" style="background:#4f46e5;" id="a-place">🧱 Place</button>
+    <button class="abtn" style="background:#0d9488;" id="a-btype">📦 Type</button>
+    <button class="abtn" style="background:#dc2626;" id="a-attack">⚔️ Attack</button>
+    <button class="abtn" style="background:#16a34a;" id="a-tame">🐾 Tame</button>
+    <button class="abtn" style="background:#d97706;" id="a-enter">🚪 Enter/Exit</button>
+    <button class="abtn" style="background:#0284c7;" id="a-boost">⚡ Nitro</button>
+    <button class="abtn" style="background:#7c3aed;" id="a-jump">🦘 Jump</button>
+    <button class="abtn" style="background:#059669;" id="a-route">📍 Route</button>
+  </div>
+
+  <script>
+    function setTextSafe(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    }
+
+    if (typeof THREE === 'undefined') {
+      document.body.innerHTML = '<div style="color:#fff;padding:24px;font-family:sans-serif;">Three.js load වුණේ නැහැ. Internet connection එක තියෙනවද බලන්න.</div>';
+      throw new Error('Three.js missing');
+    }
+
+    const canvas = document.getElementById('scene');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+
+    function showToast(msg, bg = '#4ade80', fg = '#052e16') {
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.style.background = bg;
+      toastEl.style.color = fg;
+      toastEl.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 1800);
+    }
+
+    async function enterFullscreenLandscape() {
+      try {
+        const rootEl = document.documentElement;
+        if (!document.fullscreenElement && rootEl.requestFullscreen) {
+          await rootEl.requestFullscreen();
+        }
+      } catch (e) {}
+
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape');
+        }
+      } catch (e) {}
+
+      updateRendererSize();
+      showToast('⛶ Fullscreen & Landscape Mode', '#38bdf8', '#082f49');
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.FogExp2(0xbae6fd, 0.0036);
+
+    const camera = new THREE.PerspectiveCamera(54, 1, 0.5, 500);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    function updateRendererSize() {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    }
+
+    updateRendererSize();
+    window.addEventListener('resize', updateRendererSize);
+    window.addEventListener('orientationchange', () => setTimeout(updateRendererSize, 150));
+
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x365314, 1.0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+    dirLight.position.set(70, 95, 55);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    const dCam = 115;
+    dirLight.shadow.camera.left = -dCam;
+    dirLight.shadow.camera.right = dCam;
+    dirLight.shadow.camera.top = dCam;
+    dirLight.shadow.camera.bottom = -dCam;
+    scene.add(dirLight);
+
+    const sunMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    sunMesh.position.set(110, 120, -140);
+    scene.add(sunMesh);
+
+    const WORLD_LIMIT = 240;
+    const ROAD_W = 18;
+
+    function createBlockGrassTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const g = c.getContext('2d');
+      g.fillStyle = '#4d7c0f'; g.fillRect(0, 0, 64, 64);
+      g.fillStyle = '#5a8f14';
+      g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32);
+      g.fillStyle = '#3f6212';
+      g.fillRect(10, 12, 4, 4); g.fillRect(44, 22, 4, 4); g.fillRect(24, 48, 4, 4);
+      g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 2;
+      g.strokeRect(0, 0, 64, 64);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(90, 90);
+      tex.magFilter = THREE.NearestFilter;
+      return tex;
+    }
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(WORLD_LIMIT * 2.4, WORLD_LIMIT * 2.4),
+      new THREE.MeshStandardMaterial({ map: createBlockGrassTexture(), roughness: 0.88 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+    const roadX = new THREE.Mesh(new THREE.BoxGeometry(WORLD_LIMIT * 2, 0.08, ROAD_W), roadMat);
+    roadX.position.y = 0.04; roadX.receiveShadow = true; scene.add(roadX);
+
+    const roadZ = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W, 0.08, WORLD_LIMIT * 2), roadMat);
+    roadZ.position.y = 0.04; roadZ.receiveShadow = true; scene.add(roadZ);
+
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let i = -210; i <= 210; i += 14) {
+      if (Math.abs(i) < 12) continue;
+      const dx = new THREE.Mesh(new THREE.BoxGeometry(6, 0.1, 0.35), dashMat);
+      dx.position.set(i, 0.05, 0); scene.add(dx);
+      const dz = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 6), dashMat);
+      dz.position.set(0, 0.05, i); scene.add(dz);
+    }
+
+    const blockTypes = [
+      { name: 'Oak Wood', color: 0xa16207 },
+      { name: 'Cobblestone', color: 0x64748b },
+      { name: 'Dirt', color: 0x78350f },
+      { name: 'Brick', color: 0xb91c1c },
+      { name: 'Grass Block', color: 0x4d7c0f },
+      { name: 'Sand', color: 0xfde047 },
+      { name: 'Oak Planks', color: 0xd97706 },
+      { name: 'Leaves', color: 0x16a34a },
+      { name: 'Glowstone', color: 0xfef08a },
+      { name: 'Obsidian', color: 0x1e1b4b }
+    ];
+    let selectedBlockType = 0;
+
+    // Voxel particle burst for Minecraft-style block break/place feedback
+    const blockParticles = [];
+    const particleGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+
+    function spawnBlockBurst(x, y, z, hexColor) {
+      for (let i = 0; i < 8; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: hexColor });
+        const m = new THREE.Mesh(particleGeo, mat);
+        m.position.set(x, y, z);
+        const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
+        const spd = 2.5 + Math.random() * 3.5;
+        scene.add(m);
+        blockParticles.push({
+          mesh: m,
+          vx: Math.cos(angle) * spd,
+          vy: 3.5 + Math.random() * 3.0,
+          vz: Math.sin(angle) * spd,
+          life: 0.45
+        });
+      }
+    }
+
+    const breakableBlocks = [];
+    const blockGeo = new THREE.BoxGeometry(2.4, 2.4, 2.4);
+
+    function spawnWorldBlock(x, y, z, typeIdx = 0) {
+      const t = blockTypes[typeIdx % blockTypes.length];
+      const isGlow = t.name === 'Glowstone';
+      const mat = new THREE.MeshStandardMaterial({
+        color: t.color,
+        roughness: 0.72,
+        emissive: isGlow ? 0xfacc15 : 0x000000,
+        emissiveIntensity: isGlow ? 0.55 : 0
+      });
+      const mesh = new THREE.Mesh(blockGeo, mat);
+      mesh.position.set(x, y, z);
+      mesh.scale.setScalar(0.2);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      breakableBlocks.push({ x, y, z, hw: 1.2, hd: 1.2, typeIdx, mesh, active: true, popScale: 0.2 });
+    }
+
+    function buildInitialBreakableBlocks() {
+      for (const b of breakableBlocks) {
+        if (b.mesh) scene.remove(b.mesh);
+      }
+      breakableBlocks.length = 0;
+
+      const clusters = [
+        { cx: -22, cz: 14, cols: 3, rows: 2, type: 0 },
+        { cx: 24, cz: 14, cols: 3, rows: 2, type: 1 },
+        { cx: -28, cz: -20, cols: 2, rows: 2, type: 2 },
+        { cx: 32, cz: -22, cols: 3, rows: 2, type: 3 },
+        { cx: 65, cz: 16, cols: 3, rows: 2, type: 5 },
+        { cx: -65, cz: -18, cols: 3, rows: 2, type: 7 }
+      ];
+
+      clusters.forEach((cl) => {
+        for (let r = 0; r < cl.rows; r++) {
+          for (let c = 0; c < cl.cols; c++) {
+            const bx = cl.cx + c * 2.5;
+            const bz = cl.cz + r * 2.5;
+            const by = 1.2 + (c === 1 && r === 0 ? 2.4 : 0);
+            spawnWorldBlock(bx, by, bz, cl.type);
+          }
+        }
+      });
+    }
+
+    buildInitialBreakableBlocks();
+
+    const buildingColliders = [];
+    const windowMaterials = [];
+    const wallColors = [0xf8fafc, 0xfef3c7, 0xe0f2fe, 0xfce7f3, 0xe2e8f0];
+    const roofColors = [0x991b1b, 0x92400e, 0x1e3a8a, 0x831843, 0x334155];
+
+    let colorSeed = 0;
+    for (let bx = -160; bx <= 160; bx += 56) {
+      for (let bz = -160; bz <= 160; bz += 56) {
+        if (Math.abs(bx) < ROAD_W + 10 || Math.abs(bz) < ROAD_W + 10) continue;
+        const w = 16, d = 16, h = 8 + (colorSeed % 10);
+        const wCol = wallColors[colorSeed % wallColors.length];
+        const rCol = roofColors[colorSeed % roofColors.length];
+        colorSeed++;
+
+        const houseGroup = new THREE.Group();
+        houseGroup.position.set(bx, 0, bz);
+
+        const bodyMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color: wCol, roughness: 0.72 })
+        );
+        bodyMesh.position.y = h * 0.5;
+        bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
+        houseGroup.add(bodyMesh);
+
+        const roofMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 1.2, 1.4, d + 1.2),
+          new THREE.MeshStandardMaterial({ color: rCol, roughness: 0.65 })
+        );
+        roofMesh.position.y = h + 0.7;
+        roofMesh.castShadow = true;
+        houseGroup.add(roofMesh);
+
+        const winMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.15 });
+        windowMaterials.push(winMat);
+        for (let wy = 3; wy < h - 1; wy += 4) {
+          const winF = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 0.3), winMat);
+          winF.position.set(0, wy, d * 0.5 + 0.1);
+          houseGroup.add(winF);
+          const winB = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 0.3), winMat);
+          winB.position.set(0, wy, -d * 0.5 - 0.1);
+          houseGroup.add(winB);
+        }
+
+        scene.add(houseGroup);
+        buildingColliders.push({ x: bx, z: bz, hw: w * 0.5 + 1.4, hd: d * 0.5 + 1.4 });
+      }
+    }
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+    for (let t = -180; t <= 180; t += 36) {
+      if (Math.abs(t) < 18) continue;
+      [-12, 12].forEach((offset) => {
+        const tree = new THREE.Group();
+        tree.position.set(t, 0, offset);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 3.2, 8), trunkMat);
+        trunk.position.y = 1.6; trunk.castShadow = true; tree.add(trunk);
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.2, 8), leafMat);
+        crown.position.y = 5.2; crown.castShadow = true; tree.add(crown);
+        scene.add(tree);
+      });
+    }
+
+    function createBlockHumanMesh() {
+      const root = new THREE.Group();
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8 });
+      const torsoMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x292524 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.9, 0.48), legMat);
+      leftLeg.position.set(-0.28, 0.45, 0); leftLeg.castShadow = true; root.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.9, 0.48), legMat);
+      rightLeg.position.set(0.28, 0.45, 0); rightLeg.castShadow = true; root.add(rightLeg);
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.3, 0.76), torsoMat);
+      torso.position.set(0, 1.55, 0); torso.castShadow = true; root.add(torso);
+
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.44), skinMat);
+      leftArm.position.set(-0.84, 1.62, 0); leftArm.castShadow = true; root.add(leftArm);
+
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.44), skinMat);
+      rightArm.position.set(0.84, 1.62, 0); rightArm.castShadow = true; root.add(rightArm);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), skinMat);
+      head.position.set(0, 2.72, 0); head.castShadow = true; root.add(head);
+
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.3, 1.06), hairMat);
+      hair.position.set(0, 3.28, 0); root.add(hair);
+
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.12), eyeMat);
+      eyeL.position.set(-0.24, 2.78, 0.52); root.add(eyeL);
+
+      const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.12), eyeMat);
+      eyeR.position.set(0.24, 2.78, 0.52); root.add(eyeR);
+
+      return { root, leftLeg, rightLeg, leftArm, rightArm };
+    }
+
+    function createBlockAnimal(bodyHex, isHostile) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.7 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: isHostile ? 0xef4444 : 0x0f172a });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 2.0), mat);
+      body.position.y = 0.85; body.castShadow = true; group.add(body);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.95, 1.0), mat);
+      head.position.set(0, 1.25, 1.2); head.castShadow = true; group.add(head);
+
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.12), eyeMat);
+      eyeL.position.set(-0.25, 1.32, 1.72); group.add(eyeL);
+
+      const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.12), eyeMat);
+      eyeR.position.set(0.25, 1.32, 1.72); group.add(eyeR);
+
+      const legGeo = new THREE.BoxGeometry(0.32, 0.55, 0.32);
+      const legs = [];
+      [[-0.45, 0.275, 0.7], [0.45, 0.275, 0.7], [-0.45, 0.275, -0.7], [0.45, 0.275, -0.7]].forEach(([lx, ly, lz]) => {
+        const l = new THREE.Mesh(legGeo, legMat);
+        l.position.set(lx, ly, lz); l.castShadow = true;
+        group.add(l); legs.push(l);
+      });
+
+      const collar = new THREE.Mesh(
+        new THREE.BoxGeometry(1.06, 0.2, 1.06),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+      );
+      collar.position.set(0, 1.05, 1.2);
+      collar.visible = false;
+      group.add(collar);
+
+      return { group, legs, collar, mat };
+    }
+
+    const attackSlash = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.4, 1.8),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.75 })
+    );
+    attackSlash.visible = false;
+    scene.add(attackSlash);
+
+    function create3DCar(hexColor) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.32, metalness: 0.3 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.12, metalness: 0.65 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.05, 5.4), bodyMat);
+      chassis.position.y = 0.85; chassis.castShadow = true; chassis.receiveShadow = true;
+      group.add(chassis);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.82, 2.6), glassMat);
+      cabin.position.set(0, 1.72, -0.2); cabin.castShadow = true;
+      group.add(cabin);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.42, 14);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheels = [];
+      [[-1.45, 0.55, 1.7], [1.45, 0.55, 1.7], [-1.45, 0.55, -1.7], [1.45, 0.55, -1.7]].forEach(([wx, wy, wz]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(wx, wy, wz); w.castShadow = true;
+        group.add(w); wheels.push(w);
+      });
+
+      return { group, bodyMat, wheels };
+    }
+
+    function create3DBike(hexColor) {
+      const group = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.4 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 });
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 2.5), frameMat);
+      frame.position.y = 0.95; frame.castShadow = true;
+      group.add(frame);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.3, 14);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wFront = new THREE.Mesh(wheelGeo, wheelMat); wFront.position.set(0, 0.52, 1.05); wFront.castShadow = true; group.add(wFront);
+      const wRear = new THREE.Mesh(wheelGeo, wheelMat); wRear.position.set(0, 0.52, -1.05); wRear.castShadow = true; group.add(wRear);
+
+      return { group, frameMat, wheels: [wFront, wRear] };
+    }
+
+    const palette = [0xef4444, 0x2563eb, 0x16a34a, 0xeab308, 0xec4899];
+    let paintIdx = 0;
+    let nightMode = false;
+    let enterCooldown = 0;
+    let attackAnimTimer = 0;
+    let hitCooldown = 0;
+    let blockInventory = 10;
+
+    const humanObj = createBlockHumanMesh();
+    scene.add(humanObj.root);
+
+    const carObj = create3DCar(palette[paintIdx]);
+    scene.add(carObj.group);
+
+    const bikeObj = create3DBike(0x0ea5e9);
+    scene.add(bikeObj.group);
+
+    const animals = [];
+    const animalSpawns = [
+      { x: -10, z: 16, color: 0xf472b6, hostile: false },
+      { x: 18, z: 15, color: 0xfbbf24, hostile: false },
+      { x: -22, z: -16, color: 0x991b1b, hostile: true },
+      { x: 28, z: -18, color: 0x7f1d1d, hostile: true },
+      { x: 45, z: 20, color: 0xf472b6, hostile: false },
+      { x: -45, z: 22, color: 0x991b1b, hostile: true },
+      { x: 75, z: -20, color: 0x4ade80, hostile: true },
+      { x: -75, z: 20, color: 0xfbbf24, hostile: false }
+    ];
+
+    animalSpawns.forEach((sp) => {
+      const aMesh = createBlockAnimal(sp.color, sp.hostile);
+      aMesh.group.position.set(sp.x, 0, sp.z);
+      scene.add(aMesh.group);
+      animals.push({
+        x: sp.x, z: sp.z, yaw: Math.random() * Math.PI * 2,
+        hp: 40, alive: true, tamed: false, hostile: sp.hostile,
+        phase: Math.random() * 6, mesh: aMesh
+      });
+    });
+
+    const trafficList = [];
+    const trafficColors = [0x64748b, 0x475569, 0x94a3b8, 0x334155];
+    [
+      { x: 55, z: -4.2, vx: -18, vz: 0, rot: -Math.PI / 2 },
+      { x: -75, z: 4.2, vx: 20, vz: 0, rot: Math.PI / 2 },
+      { x: 4.2, z: 85, vx: 0, vz: -17, rot: Math.PI },
+      { x: -4.2, z: -85, vx: 0, vz: 19, rot: 0 }
+    ].forEach((cfg, idx) => {
+      const tMesh = create3DCar(trafficColors[idx % trafficColors.length]);
+      tMesh.group.position.set(cfg.x, 0, cfg.z);
+      tMesh.group.rotation.y = cfg.rot;
+      scene.add(tMesh.group);
+      trafficList.push({ ...cfg, mesh: tMesh.group, wheels: tMesh.wheels });
+    });
+
+    const cpBeacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 3.2, 0.4, 24),
+      new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.65 })
+    );
+    scene.add(cpBeacon);
+
+    const checkpoints = [
+      { x: 110, z: 0, reward: 300 },
+      { x: -110, z: 0, reward: 350 },
+      { x: 0, z: 110, reward: 400 },
+      { x: 0, z: -110, reward: 400 }
+    ];
+    let cpIdx = 0;
+    let cash = 0;
+
+    const state = {
+      x: -14, y: 0, vy: 0, z: 7, yaw: 0, hp: 100,
+      speed: 0, walkPhase: 0, inVehicle: null,
+      car: { x: -8, z: -4.2, yaw: Math.PI / 2, speed: 0 },
+      bike: { x: -16, z: 4.2, yaw: Math.PI / 2, speed: 0 }
+    };
+
+    function collidesObstacle(nx, nz, radius) {
+      const maxCoord = WORLD_LIMIT - 10;
+      if (Math.abs(nx) > maxCoord || Math.abs(nz) > maxCoord) return true;
+      for (const b of buildingColliders) {
+        if (Math.abs(nx - b.x) < b.hw + radius && Math.abs(nz - b.z) < b.hd + radius) return true;
+      }
+      for (const bl of breakableBlocks) {
+        if (!bl.active) continue;
+        if (Math.abs(nx - bl.x) < bl.hw + radius && Math.abs(nz - bl.z) < bl.hd + radius) return true;
+      }
+      return false;
+    }
+
+    function moveEntity(posObj, dx, dz, radius) {
+      let hit = false;
+      if (!collidesObstacle(posObj.x + dx, posObj.z, radius)) {
+        posObj.x += dx;
+      } else {
+        hit = true;
+      }
+      if (!collidesObstacle(posObj.x, posObj.z + dz, radius)) {
+        posObj.z += dz;
+      } else {
+        hit = true;
+      }
+      return hit;
+    }
+
+    function findSafeSpotNear(baseX, baseZ, radius, offsets) {
+      for (const [ox, oz] of offsets) {
+        const tx = Math.max(-(WORLD_LIMIT - 12), Math.min(WORLD_LIMIT - 12, baseX + ox));
+        const tz = Math.max(-(WORLD_LIMIT - 12), Math.min(WORLD_LIMIT - 12, baseZ + oz));
+        if (!collidesObstacle(tx, tz, radius)) return { x: tx, z: tz };
+      }
+      return {
+        x: Math.max(-(WORLD_LIMIT - 12), Math.min(WORLD_LIMIT - 12, baseX)),
+        z: Math.max(-(WORLD_LIMIT - 12), Math.min(WORLD_LIMIT - 12, baseZ))
+      };
+    }
+
+    function cycleBlockType() {
+      selectedBlockType = (selectedBlockType + 1) % blockTypes.length;
+      setTextSafe('sel-block', blockTypes[selectedBlockType].name);
+      showToast(`📦 Block: ${blockTypes[selectedBlockType].name}`, '#38bdf8', '#082f49');
+    }
+
+    function breakNearbyBlock() {
+      attackAnimTimer = 0.22;
+      let nearest = null;
+      let bestDist = 7.5;
+      for (const bl of breakableBlocks) {
+        if (!bl.active) continue;
+        const d = Math.hypot(bl.x - state.x, bl.z - state.z);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = bl;
+        }
+      }
+      if (nearest) {
+        const bColor = blockTypes[nearest.typeIdx % blockTypes.length].color;
+        spawnBlockBurst(nearest.x, nearest.y, nearest.z, bColor);
+        nearest.active = false;
+        nearest.mesh.visible = false;
+        blockInventory += 1;
+        showToast(`⛏️ Block Broken! (+1 Block, Total: ${blockInventory})`);
+      } else {
+        showToast('⛏️ No breakable block nearby', '#e2e8f0', '#0f172a');
+      }
+    }
+
+    function placeBlockInFront() {
+      if (blockInventory <= 0) {
+        showToast('🧱 No blocks left! Break a block first', '#f87171', '#450a0a');
+        return;
+      }
+      const px = Math.round((state.x + Math.sin(state.yaw) * 3.0) / 2.5) * 2.5;
+      const pz = Math.round((state.z + Math.cos(state.yaw) * 3.0) / 2.5) * 2.5;
+      const py = 1.2;
+
+      if (Math.hypot(px - state.x, pz - state.z) < 1.8) {
+        showToast('🧱 Too close to your character', '#facc15', '#422006');
+        return;
+      }
+
+      spawnWorldBlock(px, py, pz, selectedBlockType);
+      spawnBlockBurst(px, py, pz, blockTypes[selectedBlockType].color);
+      blockInventory -= 1;
+      showToast(`🧱 ${blockTypes[selectedBlockType].name} Placed! (${blockInventory} left)`);
+    }
+
+    function attackNearbyAnimal() {
+      attackAnimTimer = 0.22;
+      let hitAny = false;
+      for (const a of animals) {
+        if (!a.alive) continue;
+        const d = Math.hypot(a.x - state.x, a.z - state.z);
+        if (d < 5.5) {
+          a.hp -= 20;
+          hitAny = true;
+          spawnBlockBurst(a.x, 1.0, a.z, 0xef4444);
+          a.mesh.mat.emissive.setHex(0xffffff);
+          setTimeout(() => { if (a.alive) a.mesh.mat.emissive.setHex(0x000000); }, 140);
+          if (a.hp <= 0) {
+            a.alive = false;
+            a.mesh.group.visible = false;
+            cash += 50;
+            showToast('⚔️ Animal Defeated! +$50');
+          } else {
+            showToast(`⚔️ Hit Animal! HP: ${a.hp}`, '#facc15', '#422006');
+          }
+          break;
+        }
+      }
+      if (!hitAny) {
+        showToast('⚔️ No animal in range', '#e2e8f0', '#0f172a');
+      }
+    }
+
+    function tameNearbyAnimal() {
+      let tamedAny = false;
+      for (const a of animals) {
+        if (!a.alive || a.tamed) continue;
+        const d = Math.hypot(a.x - state.x, a.z - state.z);
+        if (d < 6.0) {
+          a.tamed = true;
+          a.hostile = false;
+          a.mesh.collar.visible = true;
+          spawnBlockBurst(a.x, 1.2, a.z, 0x4ade80);
+          tamedAny = true;
+          showToast('🐾 Animal Tamed! Following you', '#4ade80', '#052e16');
+          break;
+        }
+      }
+      if (!tamedAny) {
+        showToast('🐾 Walk closer to an untamed animal', '#f87171', '#450a0a');
+      }
+    }
+
+    const keys = {};
+    let joyThrottle = 0;
+    let touchSteer = 0;
+    let boostHeld = false;
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'KeyE') toggleEnterExit();
+      if (e.code === 'Space') jumpAction();
+      if (e.code === 'KeyF') attackNearbyAnimal();
+      if (e.code === 'KeyT') tameNearbyAnimal();
+      if (e.code === 'KeyB') breakNearbyBlock();
+      if (e.code === 'KeyP') placeBlockInFront();
+      if (e.code === 'KeyC') cycleBlockType();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    const joyEl = document.getElementById('joy');
+    const knobEl = document.getElementById('knob');
+    let joyTouchId = null, jcy = 0;
+
+    function resetAllInputs() {
+      for (const k in keys) keys[k] = false;
+      joyTouchId = null; joyThrottle = 0;
+      if (knobEl) knobEl.style.transform = 'translate(0px, 0px)';
+      dragTouchId = null; mouseDragging = false; touchSteer = 0;
+      boostHeld = false;
+    }
+
+    function setJoyVertical(clientY) {
+      const maxR = 28;
+      const dy = Math.max(-maxR, Math.min(maxR, clientY - jcy));
+      if (knobEl) knobEl.style.transform = `translate(0px, ${dy}px)`;
+      joyThrottle = -dy / maxR;
+    }
+
+    if (joyEl) {
+      joyEl.addEventListener('touchstart', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        const r = joyEl.getBoundingClientRect();
+        jcy = r.top + r.height / 2;
+        setJoyVertical(t.clientY);
+      }, { passive: false });
+
+      joyEl.addEventListener('touchmove', (e) => {
+        if (joyTouchId === null) return;
+        e.preventDefault(); e.stopPropagation();
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyTouchId) { setJoyVertical(t.clientY); break; }
+        }
+      }, { passive: false });
+
+      function releaseJoy(e) {
+        if (joyTouchId === null) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyTouchId) {
+            joyTouchId = null; joyThrottle = 0;
+            if (knobEl) knobEl.style.transform = 'translate(0px, 0px)';
+            break;
+          }
+        }
+      }
+      joyEl.addEventListener('touchend', releaseJoy);
+      joyEl.addEventListener('touchcancel', releaseJoy);
+    }
+
+    let dragTouchId = null, dragStartX = 0;
+    const STEER_SENSITIVITY = 55;
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (dragTouchId !== null) return;
+      const t = e.changedTouches[0];
+      dragTouchId = t.identifier;
+      dragStartX = t.clientX;
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (dragTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === dragTouchId) {
+          const dx = t.clientX - dragStartX;
+          touchSteer = Math.max(-1, Math.min(1, -dx / STEER_SENSITIVITY));
+          break;
+        }
+      }
+    }, { passive: true });
+
+    function endScreenDrag(e) {
+      if (dragTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === dragTouchId) { dragTouchId = null; touchSteer = 0; break; }
+      }
+    }
+    canvas.addEventListener('touchend', endScreenDrag);
+    canvas.addEventListener('touchcancel', endScreenDrag);
+
+    let mouseDragging = false, mouseStartX = 0;
+    canvas.addEventListener('mousedown', (e) => { mouseDragging = true; mouseStartX = e.clientX; });
+    window.addEventListener('mousemove', (e) => {
+      if (!mouseDragging) return;
+      touchSteer = Math.max(-1, Math.min(1, -(e.clientX - mouseStartX) / STEER_SENSITIVITY));
+    });
+    window.addEventListener('mouseup', () => {
+      if (mouseDragging) { mouseDragging = false; touchSteer = 0; }
+      boostHeld = false;
+    });
+
+    window.addEventListener('blur', resetAllInputs);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetAllInputs(); });
+
+    function jumpAction() {
+      if (!state.inVehicle && state.y <= 0.01) state.vy = 11;
+    }
+
+    function toggleEnterExit() {
+      if (enterCooldown > 0) return;
+      enterCooldown = 0.25;
+      if (state.inVehicle) {
+        const v = state.inVehicle === 'car' ? state.car : state.bike;
+        v.speed = 0;
+        const safe = findSafeSpotNear(v.x, v.z, 1.1, [[0, 3.6], [0, -3.6], [3.6, 0], [-3.6, 0]]);
+        state.x = safe.x; state.z = safe.z; state.y = 0; state.vy = 0; state.speed = 0; state.inVehicle = null;
+        showToast('🧍 Exited Vehicle', '#38bdf8', '#082f49');
+        return;
+      }
+      const dCar = Math.hypot(state.x - state.car.x, state.z - state.car.z);
+      const dBike = Math.hypot(state.x - state.bike.x, state.z - state.bike.z);
+      if (dCar <= dBike && dCar < 7.0) {
+        state.car.speed = 0; state.speed = 0;
+        state.inVehicle = 'car'; showToast('🚗 Driving 3D Car', '#facc15', '#422006');
+      } else if (dBike < 7.0) {
+        state.bike.speed = 0; state.speed = 0;
+        state.inVehicle = 'bike'; showToast('🏍️ Riding 3D Bike', '#38bdf8', '#082f49');
+      } else {
+        showToast('Walk closer to Car or Bike!', '#f87171', '#450a0a');
+      }
+    }
+
+    function bindClick(id, fn) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', fn);
+    }
+
+    bindClick('b-full', enterFullscreenLandscape);
+    bindClick('a-break', breakNearbyBlock);
+    bindClick('a-place', placeBlockInFront);
+    bindClick('a-btype', cycleBlockType);
+    bindClick('a-attack', attackNearbyAnimal);
+    bindClick('a-tame', tameNearbyAnimal);
+    bindClick('a-enter', toggleEnterExit);
+    bindClick('a-jump', jumpAction);
+    bindClick('a-route', () => {
+      cpIdx = (cpIdx + 1) % checkpoints.length;
+      showToast('📍 Target Changed', '#a78bfa', '#1e1b4b');
+    });
+
+    const bBoost = document.getElementById('a-boost');
+    if (bBoost) {
+      bBoost.addEventListener('touchstart', (e) => { e.preventDefault(); boostHeld = true; }, { passive: false });
+      bBoost.addEventListener('touchend', () => { boostHeld = false; });
+      bBoost.addEventListener('touchcancel', () => { boostHeld = false; });
+      bBoost.addEventListener('mousedown', () => { boostHeld = true; });
+    }
+
+    bindClick('b-car', () => {
+      const safe = findSafeSpotNear(state.x, state.z, 2.6, [[4.2, 0], [-4.2, 0], [0, 4.2], [0, -4.2], [0, 0]]);
+      state.car.x = safe.x; state.car.z = safe.z; state.car.yaw = state.yaw; state.car.speed = 0;
+      state.speed = 0; state.inVehicle = 'car';
+      showToast('🚗 Car Spawned & Entered', '#facc15', '#422006');
+    });
+
+    bindClick('b-bike', () => {
+      const safe = findSafeSpotNear(state.x, state.z, 1.8, [[3.4, 1.8], [-3.4, 1.8], [0, 3.6], [0, -3.6], [0, 0]]);
+      state.bike.x = safe.x; state.bike.z = safe.z; state.bike.yaw = state.yaw; state.bike.speed = 0;
+      state.speed = 0; state.inVehicle = 'bike';
+      showToast('🏍️ Bike Spawned & Entered', '#38bdf8', '#082f49');
+    });
+
+    bindClick('b-paint', () => {
+      paintIdx = (paintIdx + 1) % palette.length;
+      carObj.bodyMat.color.setHex(palette[paintIdx]);
+      showToast('🎨 Car Color Updated');
+    });
+
+    bindClick('b-sky', () => {
+      nightMode = !nightMode;
+      if (nightMode) {
+        scene.background = new THREE.Color(0x0f172a); scene.fog.color.setHex(0x0f172a);
+        hemiLight.intensity = 0.35; dirLight.intensity = 0.38;
+        sunMesh.material.color.setHex(0xf8fafc);
+        windowMaterials.forEach((m) => { m.emissiveIntensity = 0.85; m.color.setHex(0xfde047); });
+        showToast('🌙 3D Night Mode', '#e2e8f0', '#0f172a');
+      } else {
+        scene.background = new THREE.Color(0x7dd3fc); scene.fog.color.setHex(0xbae6fd);
+        hemiLight.intensity = 1.0; dirLight.intensity = 1.25;
+        sunMesh.material.color.setHex(0xfef08a);
+        windowMaterials.forEach((m) => { m.emissiveIntensity = 0.15; m.color.setHex(0x38bdf8); });
+        showToast('☀️ 3D Day Mode', '#e2e8f0', '#0f172a');
+      }
+    });
+
+    bindClick('b-reset', () => {
+      resetAllInputs();
+      blockInventory = 10;
+      buildInitialBreakableBlocks();
+      state.x = -14; state.y = 0; state.vy = 0; state.z = 7; state.yaw = 0; state.hp = 100; state.speed = 0; state.inVehicle = null;
+      state.car.x = -8; state.car.z = -4.2; state.car.yaw = Math.PI / 2; state.car.speed = 0;
+      state.bike.x = -16; state.bike.z = 4.2; state.bike.yaw = Math.PI / 2; state.bike.speed = 0;
+      animals.forEach((a, idx) => {
+        const sp = animalSpawns[idx];
+        a.x = sp.x; a.z = sp.z; a.hp = 40; a.alive = true; a.tamed = false; a.hostile = sp.hostile;
+        a.mesh.group.visible = true; a.mesh.collar.visible = false;
+      });
+      showToast('🔄 World Reset');
+    });
+
+    let prevTime = performance.now();
+
+    function animate(now) {
+      const dt = Math.min((now - prevTime) / 1000, 0.05);
+      prevTime = now;
+
+      if (enterCooldown > 0) enterCooldown = Math.max(0, enterCooldown - dt);
+      if (hitCooldown > 0) hitCooldown = Math.max(0, hitCooldown - dt);
+
+      // Pop-in animation for newly spawned blocks
+      for (const bl of breakableBlocks) {
+        if (!bl.active) continue;
+        if (bl.popScale < 1) {
+          bl.popScale = Math.min(1, bl.popScale + dt * 5.5);
+          bl.mesh.scale.setScalar(bl.popScale);
+        }
+      }
+
+      // Update voxel burst particles
+      for (let i = blockParticles.length - 1; i >= 0; i--) {
+        const p = blockParticles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          blockParticles.splice(i, 1);
+          continue;
+        }
+        p.vy -= 14 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y = Math.max(0.2, p.mesh.position.y + p.vy * dt);
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.rotation.x += dt * 8;
+        p.mesh.rotation.y += dt * 8;
+      }
+
+      let steerInput = touchSteer;
+      let throttleInput = joyThrottle;
+      if (keys['KeyA'] || keys['ArrowLeft']) steerInput += 1;
+      if (keys['KeyD'] || keys['ArrowRight']) steerInput -= 1;
+      if (keys['KeyW'] || keys['ArrowUp']) throttleInput += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) throttleInput -= 1;
+
+      steerInput = Math.max(-1, Math.min(1, steerInput));
+      throttleInput = Math.max(-1, Math.min(1, throttleInput));
+
+      const boosting = boostHeld || keys['ShiftLeft'] || keys['ShiftRight'];
+      const boostMult = boosting ? 1.55 : 1.0;
+      let kmh = 0;
+
+      if (state.inVehicle === 'car') {
+        state.car.speed += throttleInput * 34 * boostMult * dt;
+        state.car.speed *= Math.pow(0.22, dt);
+        if (Math.abs(state.car.speed) < 0.12 && Math.abs(throttleInput) < 0.05) state.car.speed = 0;
+        const dirSign = state.car.speed < -0.15 ? -1 : 1;
+        if (Math.abs(state.car.speed) > 0.12) {
+          state.car.yaw += steerInput * 2.5 * dirSign * dt;
+        }
+        const hitWall = moveEntity(
+          state.car,
+          Math.sin(state.car.yaw) * state.car.speed * dt,
+          Math.cos(state.car.yaw) * state.car.speed * dt,
+          2.6
+        );
+        if (hitWall) {
+          state.car.speed = -state.car.speed * 0.2;
+          if (Math.abs(state.car.speed) < 0.35) state.car.speed = 0;
+        }
+        state.x = state.car.x; state.z = state.car.z; state.yaw = state.car.yaw;
+        kmh = Math.round(Math.abs(state.car.speed) * 3.8);
+        carObj.wheels.forEach((w) => { w.rotation.x += state.car.speed * dt * 1.6; });
+      } else if (state.inVehicle === 'bike') {
+        state.bike.speed += throttleInput * 40 * boostMult * dt;
+        state.bike.speed *= Math.pow(0.20, dt);
+        if (Math.abs(state.bike.speed) < 0.12 && Math.abs(throttleInput) < 0.05) state.bike.speed = 0;
+        const dirSign = state.bike.speed < -0.15 ? -1 : 1;
+        if (Math.abs(state.bike.speed) > 0.12) {
+          state.bike.yaw += steerInput * 3.0 * dirSign * dt;
+        }
+        const hitWall = moveEntity(
+          state.bike,
+          Math.sin(state.bike.yaw) * state.bike.speed * dt,
+          Math.cos(state.bike.yaw) * state.bike.speed * dt,
+          1.8
+        );
+        if (hitWall) {
+          state.bike.speed = -state.bike.speed * 0.2;
+          if (Math.abs(state.bike.speed) < 0.35) state.bike.speed = 0;
+        }
+        state.x = state.bike.x; state.z = state.bike.z; state.yaw = state.bike.yaw;
+        kmh = Math.round(Math.abs(state.bike.speed) * 4.2);
+        bikeObj.wheels.forEach((w) => { w.rotation.x += state.bike.speed * dt * 1.8; });
+      } else {
+        state.yaw += steerInput * 2.8 * dt;
+        state.speed = throttleInput * 11 * boostMult;
+        moveEntity(state, Math.sin(state.yaw) * state.speed * dt, Math.cos(state.yaw) * state.speed * dt, 1.1);
+        kmh = Math.round(Math.abs(state.speed) * 1.4);
+        if (Math.abs(state.speed) > 0.3) state.walkPhase += dt * 11;
+      }
+
+      if (state.y > 0 || state.vy > 0) {
+        state.y += state.vy * dt;
+        state.vy -= 26 * dt;
+        if (state.y <= 0) { state.y = 0; state.vy = 0; }
+      }
+
+      let tamedCount = 0;
+      for (const a of animals) {
+        if (!a.alive) continue;
+        if (a.tamed) tamedCount++;
+
+        const dx = state.x - a.x;
+        const dz = state.z - a.z;
+        const distP = Math.hypot(dx, dz);
+
+        if (a.tamed) {
+          a.yaw = Math.atan2(dx, dz);
+          if (distP > 4.2) {
+            moveEntity(a, Math.sin(a.yaw) * 7.5 * dt, Math.cos(a.yaw) * 7.5 * dt, 0.9);
+            a.phase += dt * 10;
+          }
+        } else if (a.hostile && distP < 14) {
+          a.yaw = Math.atan2(dx, dz);
+          if (distP > 2.2) {
+            moveEntity(a, Math.sin(a.yaw) * 6.5 * dt, Math.cos(a.yaw) * 6.5 * dt, 0.9);
+          } else if (hitCooldown <= 0 && !state.inVehicle) {
+            state.hp = Math.max(10, state.hp - 10);
+            hitCooldown = 1.1;
+            showToast('⚠️ Hostile Mob Attacked! -10 HP', '#f87171', '#450a0a');
+          }
+          a.phase += dt * 11;
+        } else {
+          a.phase += dt * 4;
+          moveEntity(a, Math.sin(a.yaw) * 2.2 * dt, Math.cos(a.yaw) * 2.2 * dt, 0.9);
+          if (Math.sin(now * 0.001 + a.x) > 0.98) a.yaw += dt * 2;
+        }
+
+        const idleBob = Math.sin(now * 0.004 + a.x) * 0.03;
+        a.mesh.group.position.set(a.x, idleBob, a.z);
+        a.mesh.group.rotation.y = a.yaw;
+        const legSwing = Math.sin(a.phase) * 0.45;
+        a.mesh.legs[0].rotation.x = legSwing;
+        a.mesh.legs[1].rotation.x = -legSwing;
+        a.mesh.legs[2].rotation.x = -legSwing;
+        a.mesh.legs[3].rotation.x = legSwing;
+      }
+
+      if (attackAnimTimer > 0) {
+        attackAnimTimer = Math.max(0, attackAnimTimer - dt);
+        attackSlash.visible = true;
+        attackSlash.position.set(
+          state.x + Math.sin(state.yaw) * 2.2,
+          state.y + 1.4,
+          state.z + Math.cos(state.yaw) * 2.2
+        );
+        attackSlash.rotation.y = state.yaw;
+      } else {
+        attackSlash.visible = false;
+      }
+
+      for (const t of trafficList) {
+        t.x += t.vx * dt; t.z += t.vz * dt;
+        if (t.x > 180) t.x = -180; if (t.x < -180) t.x = 180;
+        if (t.z > 180) t.z = -180; if (t.z < -180) t.z = 180;
+        t.mesh.position.set(t.x, 0, t.z);
+        t.wheels.forEach((w) => { w.rotation.x += dt * 12; });
+      }
+
+      carObj.group.position.set(state.car.x, state.inVehicle === 'car' ? state.y : 0, state.car.z);
+      carObj.group.rotation.y = state.car.yaw;
+
+      bikeObj.group.position.set(state.bike.x, state.inVehicle === 'bike' ? state.y : 0, state.bike.z);
+      bikeObj.group.rotation.y = state.bike.yaw;
+
+      if (state.inVehicle === 'car') {
+        humanObj.root.position.set(state.x, state.y + 0.55, state.z);
+        humanObj.root.scale.setScalar(0.68);
+        humanObj.root.rotation.y = state.yaw;
+        humanObj.leftLeg.rotation.x = 0; humanObj.rightLeg.rotation.x = 0;
+        humanObj.leftArm.rotation.x = 0; humanObj.rightArm.rotation.x = 0;
+      } else if (state.inVehicle === 'bike') {
+        humanObj.root.position.set(state.x, state.y + 0.65, state.z);
+        humanObj.root.scale.setScalar(0.75);
+        humanObj.root.rotation.y = state.yaw;
+        humanObj.leftLeg.rotation.x = 0; humanObj.rightLeg.rotation.x = 0;
+        humanObj.leftArm.rotation.x = 0; humanObj.rightArm.rotation.x = 0;
+      } else {
+        const stepBob = Math.abs(state.speed) > 0.3 ? Math.abs(Math.sin(state.walkPhase)) * 0.08 : 0;
+        humanObj.root.position.set(state.x, state.y + stepBob, state.z);
+        humanObj.root.scale.setScalar(1.0);
+        humanObj.root.rotation.y = state.yaw;
+        const swing = Math.abs(state.speed) > 0.3 ? Math.sin(state.walkPhase) * 0.65 : 0;
+        humanObj.leftLeg.rotation.x = swing;
+        humanObj.rightLeg.rotation.x = -swing;
+        humanObj.leftArm.rotation.x = attackAnimTimer > 0 ? -1.45 : -swing * 0.7;
+        humanObj.rightArm.rotation.x = swing * 0.7;
+      }
+
+      const cp = checkpoints[cpIdx];
+      cpBeacon.position.set(cp.x, 0.25, cp.z);
+      const pulse = 1 + Math.sin(now * 0.006) * 0.12;
+      cpBeacon.scale.set(pulse, 1, pulse);
+
+      const distCp = Math.hypot(cp.x - state.x, cp.z - state.z);
+      if (distCp < 5.5) {
+        cash += cp.reward;
+        showToast(`✅ Target Reached! +$${cp.reward}`);
+        cpIdx = (cpIdx + 1) % checkpoints.length;
+      }
+
+      setTextSafe('hp', state.hp);
+      setTextSafe('inv-blocks', blockInventory);
+      setTextSafe('cash', `$${cash}`);
+      setTextSafe('dist', `${Math.round(distCp)}m`);
+      setTextSafe('tamed-count', tamedCount);
+      setTextSafe('speed-num', kmh);
+
+      const distBack = state.inVehicle ? 12.5 : 8.2;
+      const heightCam = state.inVehicle ? 6.4 : 4.6;
+      const desiredX = state.x - Math.sin(state.yaw) * distBack;
+      const desiredZ = state.z - Math.cos(state.yaw) * distBack;
+      const desiredY = state.y + heightCam;
+
+      camera.position.lerp(new THREE.Vector3(desiredX, desiredY, desiredZ), Math.min(1, dt * 7.5));
+      camera.lookAt(state.x + Math.sin(state.yaw) * 3.5, state.y + 1.8, state.z + Math.cos(state.yaw) * 3.5);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
+
